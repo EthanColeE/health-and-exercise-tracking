@@ -14,7 +14,18 @@ jobs:
   backend-tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # This repo uses SHA-256 object format, which actions/checkout can't fetch
+      # (it always inits a SHA-1 repo), so check out manually.
+      - name: Checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}"
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c http.extraheader="$auth" fetch -q --depth=1 origin "$GITHUB_REF"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --format='Checked out %H'
 
       - uses: astral-sh/setup-uv@v5
         with:
@@ -33,7 +44,18 @@ jobs:
   frontend-build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # This repo uses SHA-256 object format, which actions/checkout can't fetch
+      # (it always inits a SHA-1 repo), so check out manually.
+      - name: Checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}"
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c http.extraheader="$auth" fetch -q --depth=1 origin "$GITHUB_REF"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --format='Checked out %H'
 
       - uses: actions/setup-node@v4
         with:
@@ -54,7 +76,18 @@ jobs:
     runs-on: ubuntu-latest
     needs: [backend-tests, frontend-build]
     steps:
-      - uses: actions/checkout@v4
+      # This repo uses SHA-256 object format, which actions/checkout can't fetch
+      # (it always inits a SHA-1 repo), so check out manually.
+      - name: Checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}"
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c http.extraheader="$auth" fetch -q --depth=1 origin "$GITHUB_REF"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --format='Checked out %H'
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
