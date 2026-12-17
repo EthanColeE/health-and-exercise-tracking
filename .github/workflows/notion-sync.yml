@@ -2,7 +2,7 @@ name: Strava to Notion
 on:
   repository_dispatch:
     types: [strava-activity]
-  schedule: [{ cron: "0 6 * * *" }]   # daily backup in case a webhook is missed
+  schedule: [{ cron: "*/5 * * * *" }]   # daily backup in case a webhook is missed
   workflow_dispatch:
 jobs:
   sync:
