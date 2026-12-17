@@ -1,6 +1,7 @@
 import { useRef, useEffect, useState } from "react";
 import { decodePolyline } from "../utils/polyline";
 import { downsample } from "../utils/downsample";
+import { darkTileUrlFor, TILE_MAX_NATIVE_ZOOM } from "../utils/mapTiles";
 
 interface RouteThumbProps {
   polyline: string;
@@ -22,7 +23,7 @@ function fitZoom(
   minLat: number, maxLat: number, minLng: number, maxLng: number,
   width: number, height: number,
 ): number {
-  for (let z = 18; z >= 1; z--) {
+  for (let z = TILE_MAX_NATIVE_ZOOM; z >= 1; z--) {
     const topLeft = latLngToTile(maxLat, minLng, z);
     const bottomRight = latLngToTile(minLat, maxLng, z);
     const pxW = (bottomRight.x - topLeft.x) * 256;
@@ -149,7 +150,7 @@ export default function RouteThumb({ polyline, width = 200, height = 200 }: Rout
 
     for (let tx = tileMinX; tx <= tileMaxX; tx++) {
       for (let ty = tileMinY; ty <= tileMaxY; ty++) {
-        const url = `https://a.basemaps.cartocdn.com/dark_all/${zoom}/${tx}/${ty}@2x.png`;
+        const url = darkTileUrlFor(zoom, tx, ty);
         tilePromises.push(
           loadImage(url)
             .then((img) => ({ img, tx, ty }))

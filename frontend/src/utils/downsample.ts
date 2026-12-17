@@ -26,3 +26,19 @@ export function downsampleParallel<T>(arrays: T[][], target: number): T[][] {
   indices.push(arrays[0].length - 1);
   return arrays.map((arr) => indices.map((idx) => arr[idx]));
 }
+
+/**
+ * Centered moving average. Smooths noisy per-second GPS speed so pace-colored
+ * routes show real pace changes instead of sample-to-sample flicker.
+ */
+export function smoothSeries(values: number[], window: number): number[] {
+  if (window <= 1 || values.length === 0) return values;
+  const half = Math.floor(window / 2);
+  const prefix = [0];
+  for (const v of values) prefix.push(prefix[prefix.length - 1] + v);
+  return values.map((_, i) => {
+    const lo = Math.max(0, i - half);
+    const hi = Math.min(values.length, i + half + 1);
+    return (prefix[hi] - prefix[lo]) / (hi - lo);
+  });
+}

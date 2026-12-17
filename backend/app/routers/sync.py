@@ -52,6 +52,11 @@ async def trigger_sync(request: Request, background_tasks: BackgroundTasks):
         with Session(engine) as bg_session:
             result = await run_sync(bg_session, settings)
             logger.info("Background sync result: %s", result)
+        # Then fetch best efforts for any runs that don't have them yet (newest first),
+        # so new races show up in Trophies/Insights without a separate manual sync.
+        with Session(engine) as bg_session:
+            be_result = await sync_best_efforts(bg_session, settings)
+            logger.info("Best efforts sync result: %s", be_result)
 
     background_tasks.add_task(_run_sync_background)
 
