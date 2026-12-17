@@ -14,6 +14,7 @@ const GEAR_IMAGES: [string, string][] = [
   ["cloudsurfer next", "/gear/cloudsurfer-next.png"],
   ["fuelcell rebel v5", "/gear/fuelcell-rebel-v5.png"],
   ["cloudmonster", "/gear/cloudmonster-max.png"],
+  ["superblast 3", "/gear/superblast-3.png"],
 ];
 
 function getGearImage(gear: GearItem): string | null {
@@ -59,6 +60,9 @@ export default function GearGallery({ onSelectActivity }: GearGalleryProps) {
   if (error) return <p className="text-red-400 text-sm">{error}</p>;
   if (gear.length === 0) return <p className="text-center text-gray-500 py-8">No gear found. Sync activities with gear assigned in Strava.</p>;
 
+  const activeGear = gear.filter((g) => !g.retired);
+  const retiredGear = gear.filter((g) => g.retired);
+
   const selectedGear = selectedGearId ? gear.find((g) => g.id === selectedGearId) : null;
 
   if (selectedGear) {
@@ -72,41 +76,62 @@ export default function GearGallery({ onSelectActivity }: GearGalleryProps) {
   }
 
   return (
-    <section>
-      <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Gear Gallery</h2>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {gear.map((g) => {
-          const img = getGearImage(g);
-          return (
-          <button
-            key={g.id}
-            type="button"
-            onClick={() => setSelectedGearId(g.id)}
-            className="w-full text-left rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-5 transition-all duration-200 hover:shadow-lg hover:shadow-indigo-500/10 dark:hover:shadow-indigo-500/20 hover:border-indigo-300/30 dark:hover:border-indigo-500/30 cursor-pointer"
-          >
-            {img ? (
-              <div className="h-32 flex items-center justify-center mb-3">
-                <img src={img} alt={g.name} className="max-h-full max-w-full object-contain" loading="lazy" />
-              </div>
-            ) : (
-              <div className="w-12 h-12 rounded-lg bg-gray-200 dark:bg-gray-800 flex items-center justify-center text-2xl mb-3">
-                {"\u{1F45F}"}
-              </div>
-            )}
-            <h3 className="font-medium text-gray-900 dark:text-white truncate">{g.nickname || g.name}</h3>
-            {(g.brand_name || g.model_name) && (
-              <p className="text-xs text-gray-500 truncate">{[g.brand_name, g.model_name].filter(Boolean).join(" ")}</p>
-            )}
-            <div className="mt-3 flex gap-4 text-sm text-gray-600 dark:text-gray-300">
-              <span>{formatDistance(g.distance)}</span>
-              <span>{g.activity_count} activities</span>
-            </div>
-            {g.retired && <span className="inline-block mt-2 text-xs px-2 py-0.5 rounded bg-gray-200 dark:bg-gray-800 text-gray-500">Retired</span>}
-          </button>
-          );
-        })}
+    <div className="space-y-8">
+      <section>
+        <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Active Gear</h2>
+        {activeGear.length === 0 ? (
+          <p className="text-gray-500 text-sm">All your gear is retired.</p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {activeGear.map((g) => (
+              <GearCard key={g.id} gear={g} onSelect={() => setSelectedGearId(g.id)} />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {retiredGear.length > 0 && (
+        <section>
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Retired Gear</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {retiredGear.map((g) => (
+              <GearCard key={g.id} gear={g} onSelect={() => setSelectedGearId(g.id)} />
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function GearCard({ gear: g, onSelect }: { gear: GearItem; onSelect: () => void }) {
+  const img = getGearImage(g);
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className={`w-full text-left rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-5 transition-all duration-200 hover:shadow-lg hover:shadow-indigo-500/10 dark:hover:shadow-indigo-500/20 hover:border-indigo-300/30 dark:hover:border-indigo-500/30 cursor-pointer ${
+        g.retired ? "opacity-60 hover:opacity-100" : ""
+      }`}
+    >
+      {img ? (
+        <div className="h-32 flex items-center justify-center mb-3">
+          <img src={img} alt={g.name} className="max-h-full max-w-full object-contain" loading="lazy" />
+        </div>
+      ) : (
+        <div className="w-12 h-12 rounded-lg bg-gray-200 dark:bg-gray-800 flex items-center justify-center text-2xl mb-3">
+          {"\u{1F45F}"}
+        </div>
+      )}
+      <h3 className="font-medium text-gray-900 dark:text-white truncate">{g.nickname || g.name}</h3>
+      {(g.brand_name || g.model_name) && (
+        <p className="text-xs text-gray-500 truncate">{[g.brand_name, g.model_name].filter(Boolean).join(" ")}</p>
+      )}
+      <div className="mt-3 flex gap-4 text-sm text-gray-600 dark:text-gray-300">
+        <span>{formatDistance(g.distance)}</span>
+        <span>{g.activity_count} activities</span>
       </div>
-    </section>
+    </button>
   );
 }
 

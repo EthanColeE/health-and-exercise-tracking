@@ -21,9 +21,11 @@ const DISTANCE_COLORS: Record<string, string> = {
 };
 
 function formatSeconds(s: number): string {
-  const mins = Math.floor(s / 60);
-  const secs = s % 60;
-  return `${mins}:${secs.toString().padStart(2, "0")}`;
+  const total = Math.round(s);
+  const hours = Math.floor(total / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  const secs = (total % 60).toString().padStart(2, "0");
+  return hours > 0 ? `${hours}:${mins.toString().padStart(2, "0")}:${secs}` : `${mins}:${secs}`;
 }
 
 type ChartDatum = Record<string, string | number | undefined> & { date: string };
@@ -51,19 +53,13 @@ export default function BestEffortsTimeline({ dateCutoff }: BestEffortsTimelineP
 
   if (loading) {
     return (
-      <div className="bg-gray-800 rounded-lg p-4 mb-4">
-        <h2 className="text-lg font-semibold text-gray-100 mb-3">Best Efforts Progression</h2>
-        <p className="text-gray-400 text-sm">Loading best efforts...</p>
-      </div>
+      <p className="text-gray-400 text-sm">Loading best efforts...</p>
     );
   }
 
   if (error) {
     return (
-      <div className="bg-gray-800 rounded-lg p-4 mb-4">
-        <h2 className="text-lg font-semibold text-gray-100 mb-3">Best Efforts Progression</h2>
-        <p className="text-red-400 text-sm">{error}</p>
-      </div>
+      <p className="text-red-400 text-sm">{error}</p>
     );
   }
 
@@ -84,12 +80,9 @@ export default function BestEffortsTimeline({ dateCutoff }: BestEffortsTimelineP
 
   if (activeDistances.length === 0) {
     return (
-      <div className="bg-gray-800 rounded-lg p-4 mb-4">
-        <h2 className="text-lg font-semibold text-gray-100 mb-3">Best Efforts Progression</h2>
-        <p className="text-gray-400 text-sm">
-          No best effort data yet. Sync best efforts from the Trophies page to see your progression.
-        </p>
-      </div>
+      <p className="text-gray-400 text-sm">
+        No best effort data yet. Sync best efforts from the Trophies page to see your progression.
+      </p>
     );
   }
 
@@ -108,55 +101,54 @@ export default function BestEffortsTimeline({ dateCutoff }: BestEffortsTimelineP
     .map(([date, values]) => ({ date, ...values }));
 
   return (
-    <div className="bg-gray-800 rounded-lg p-4 mb-4">
-      <h2 className="text-lg font-semibold text-gray-100 mb-3">Best Efforts Progression</h2>
-      <ResponsiveContainer width="100%" height={300}>
-        <LineChart data={chartData}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
-          <XAxis
-            dataKey="date"
-            tick={{ fill: "#9ca3af", fontSize: 12 }}
-            tickLine={false}
-            axisLine={{ stroke: "#374151" }}
-            minTickGap={60}
-            tickFormatter={(date: string) =>
-              new Date(date).toLocaleDateString("en-US", { month: "short", year: "2-digit" })
-            }
+    // Rendered inside InsightsView's "Best Efforts Progression" Section, which supplies the card and title.
+    <ResponsiveContainer width="100%" height={300}>
+      <LineChart data={chartData}>
+        <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
+        <XAxis
+          dataKey="date"
+          tick={{ fill: "#9ca3af", fontSize: 12 }}
+          tickLine={false}
+          axisLine={{ stroke: "#374151" }}
+          minTickGap={60}
+          tickFormatter={(date: string) =>
+            new Date(date).toLocaleDateString("en-US", { month: "short", year: "2-digit" })
+          }
+        />
+        <YAxis
+          tick={{ fill: "#9ca3af", fontSize: 12 }}
+          tickLine={false}
+          axisLine={{ stroke: "#374151" }}
+          reversed
+          tickFormatter={(s: number) => formatSeconds(s)}
+        />
+        <Tooltip
+          contentStyle={{
+            backgroundColor: "#1f2937",
+            border: "1px solid #374151",
+            borderRadius: "8px",
+            color: "#f3f4f6",
+          }}
+          formatter={(value: number, name: string) => [formatSeconds(value), name]}
+          labelFormatter={(label: string) => {
+            const d = new Date(label);
+            return d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+          }}
+        />
+        <Legend />
+        {activeDistances.map((dist) => (
+          <Line
+            key={dist}
+            type="monotone"
+            dataKey={dist}
+            stroke={DISTANCE_COLORS[dist] ?? "#6b7280"}
+            strokeWidth={2}
+            dot={{ r: 3 }}
+            // Each date row holds only one distance, so bridge the other distances' dates
+            connectNulls
           />
-          <YAxis
-            tick={{ fill: "#9ca3af", fontSize: 12 }}
-            tickLine={false}
-            axisLine={{ stroke: "#374151" }}
-            reversed
-            tickFormatter={(s: number) => formatSeconds(s)}
-          />
-          <Tooltip
-            contentStyle={{
-              backgroundColor: "#1f2937",
-              border: "1px solid #374151",
-              borderRadius: "8px",
-              color: "#f3f4f6",
-            }}
-            formatter={(value: number, name: string) => [formatSeconds(value), name]}
-            labelFormatter={(label: string) => {
-              const d = new Date(label);
-              return d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
-            }}
-          />
-          <Legend />
-          {activeDistances.map((dist) => (
-            <Line
-              key={dist}
-              type="monotone"
-              dataKey={dist}
-              stroke={DISTANCE_COLORS[dist] ?? "#6b7280"}
-              strokeWidth={2}
-              dot={{ r: 3 }}
-              connectNulls={false}
-            />
-          ))}
-        </LineChart>
-      </ResponsiveContainer>
-    </div>
+        ))}
+      </LineChart>
+    </ResponsiveContainer>
   );
 }

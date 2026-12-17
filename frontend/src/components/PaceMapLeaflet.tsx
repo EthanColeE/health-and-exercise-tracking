@@ -1,7 +1,8 @@
 import { useMemo, useEffect } from "react";
 import { MapContainer, TileLayer, Polyline, useMap } from "react-leaflet";
 import type { LatLngBoundsExpression } from "leaflet";
-import { downsampleParallel } from "../utils/downsample";
+import { downsampleParallel, smoothSeries } from "../utils/downsample";
+import { tileUrl, TILE_ATTRIBUTION, TILE_MAX_NATIVE_ZOOM } from "../utils/mapTiles";
 import "leaflet/dist/leaflet.css";
 
 interface PaceMapLeafletProps {
@@ -12,7 +13,15 @@ interface PaceMapLeafletProps {
 function FitBounds({ bounds }: { bounds: LatLngBoundsExpression }) {
   const map = useMap();
   useEffect(() => {
-    map.fitBounds(bounds, { padding: [30, 30] });
+    const fit = () => {
+      // Leaflet caches the container size; re-measure first or the route lands off-center/cropped
+      map.invalidateSize();
+      map.fitBounds(bounds, { padding: [30, 30] });
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(map.getContainer());
+    return () => observer.disconnect();
   }, [map, bounds]);
   return null;
 }
@@ -34,21 +43,23 @@ export default function PaceMapLeaflet({ latlng, velocity }: PaceMapLeafletProps
   const { segments, bounds } = useMemo(() => {
     // Downsample latlng and velocity in parallel to preserve index alignment
     const [sampledLatlng, sampledVelocity] = downsampleParallel(
-      [latlng as unknown as number[][], velocity as unknown as number[][]],
+      [latlng as unknown as number[][], smoothSeries(velocity, 31) as unknown as number[][]], // ~30s rolling average
       TARGET_POINTS,
     ) as unknown as [[number, number][], number[]];
 
-    // Compute min/max speed (filter zeros to avoid skewing the scale)
-    const nonZeroVelocity = sampledVelocity.filter((v) => v > 0);
-    const minSpeed = nonZeroVelocity.length > 0 ? Math.min(...nonZeroVelocity) : 0;
-    const maxSpeed = nonZeroVelocity.length > 0 ? Math.max(...nonZeroVelocity) : 1;
+    // Speed scale from the 5th-95th percentile (zeros filtered) so stops/sprints don't skew colors
+    const nonZeroVelocity = sampledVelocity.filter((v) => v > 0).sort((a, b) => a - b);
+    const pct = (p: number) =>
+      nonZeroVelocity[Math.min(nonZeroVelocity.length - 1, Math.floor(p * nonZeroVelocity.length))];
+    const minSpeed = nonZeroVelocity.length > 0 ? pct(0.05) : 0;
+    const maxSpeed = nonZeroVelocity.length > 0 ? pct(0.95) : 1;
     const speedRange = maxSpeed - minSpeed || 1;
 
     // Build pace-colored segments: each segment = two consecutive points
     const segs: { positions: [number, number][]; color: string }[] = [];
     for (let i = 0; i < sampledLatlng.length - 1; i++) {
       const v = sampledVelocity[i];
-      const t = v > 0 ? (v - minSpeed) / speedRange : 0;
+      const t = v > 0 ? Math.min(1, Math.max(0, (v - minSpeed) / speedRange)) : 0;
       segs.push({
         positions: [sampledLatlng[i], sampledLatlng[i + 1]],
         color: lerpColor(t),
@@ -86,12 +97,9 @@ export default function PaceMapLeaflet({ latlng, velocity }: PaceMapLeafletProps
         >
           <FitBounds bounds={bounds} />
           <TileLayer
-            url={
-              isDark
-                ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-                : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            }
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>'
+            url={tileUrl(isDark)}
+            attribution={TILE_ATTRIBUTION}
+            maxNativeZoom={TILE_MAX_NATIVE_ZOOM}
           />
           {segments.map((seg, i) => (
             <Polyline

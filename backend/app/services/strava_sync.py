@@ -139,8 +139,9 @@ async def sync_best_efforts(
             select(Activity.id).where(
                 Activity.sport_type.in_(RUN_SPORT_TYPES),  # type: ignore[attr-defined]
                 Activity.distance > 0,
-            )
+            ).order_by(Activity.start_date_epoch.desc())  # type: ignore[attr-defined]
         ).all()
+        # Newest first, so recent runs get best efforts before the backlog
         to_process = [aid for aid in all_run_ids if aid not in existing_set]
 
     remaining = max(0, len(to_process) - BEST_EFFORTS_BATCH_SIZE)

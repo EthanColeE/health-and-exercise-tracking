@@ -2,7 +2,8 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { MapContainer, TileLayer, Polyline, CircleMarker, useMap } from "react-leaflet";
 import type { LatLngBoundsExpression } from "leaflet";
 import { formatDistance, formatDuration } from "../utils/format";
-import { downsampleParallel } from "../utils/downsample";
+import { downsampleParallel, smoothSeries } from "../utils/downsample";
+import { tileUrl, TILE_ATTRIBUTION, TILE_MAX_NATIVE_ZOOM } from "../utils/mapTiles";
 import "leaflet/dist/leaflet.css";
 
 interface RouteReplayMapProps {
@@ -21,7 +22,15 @@ const DEFAULT_DURATION = 30; // seconds at 1x
 function FitBounds({ bounds }: { bounds: LatLngBoundsExpression }) {
   const map = useMap();
   useEffect(() => {
-    map.fitBounds(bounds, { padding: [30, 30] });
+    const fit = () => {
+      // Leaflet caches the container size; re-measure first or the route lands off-center/cropped
+      map.invalidateSize();
+      map.fitBounds(bounds, { padding: [30, 30] });
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(map.getContainer());
+    return () => observer.disconnect();
   }, [map, bounds]);
   return null;
 }
@@ -38,6 +47,8 @@ function lerpColor(t: number): string {
 }
 
 const TARGET_POINTS = 300;
+// ~30s rolling average on per-second speed before coloring the trail
+const SPEED_SMOOTHING_WINDOW = 31;
 
 export default function RouteReplayMap({ points, totalDistance, totalTime, gpsPoints, velocity }: RouteReplayMapProps) {
   const [playing, setPlaying] = useState(false);
@@ -57,18 +68,20 @@ export default function RouteReplayMap({ points, totalDistance, totalTime, gpsPo
     const trimmedVelocity = velocity!.slice(0, len);
 
     const [sampledLatLng, sampledVelocity] = downsampleParallel(
-      [trimmedLatLng as unknown as number[][], trimmedVelocity as unknown as number[][]],
+      [trimmedLatLng as unknown as number[][], smoothSeries(trimmedVelocity, SPEED_SMOOTHING_WINDOW) as unknown as number[][]],
       TARGET_POINTS,
     ) as unknown as [[number, number][], number[]];
 
-    // Normalize velocity to 0-1 range for color mapping
-    const nonZero = sampledVelocity.filter((v) => v > 0);
-    const minSpeed = nonZero.length > 0 ? Math.min(...nonZero) : 0;
-    const maxSpeed = nonZero.length > 0 ? Math.max(...nonZero) : 1;
+    // Normalize velocity to 0-1 for color mapping. Use the 5th-95th percentile instead of
+    // min/max so a single stop or sprint doesn't squash the rest of the run into one color.
+    const nonZero = sampledVelocity.filter((v) => v > 0).sort((a, b) => a - b);
+    const pct = (p: number) => nonZero[Math.min(nonZero.length - 1, Math.floor(p * nonZero.length))];
+    const minSpeed = nonZero.length > 0 ? pct(0.05) : 0;
+    const maxSpeed = nonZero.length > 0 ? pct(0.95) : 1;
     const range = maxSpeed - minSpeed || 1;
 
     const colors = sampledVelocity.map((v) =>
-      v > 0 ? lerpColor((v - minSpeed) / range) : lerpColor(0),
+      v > 0 ? lerpColor(Math.min(1, Math.max(0, (v - minSpeed) / range))) : lerpColor(0),
     );
 
     return { routePoints: sampledLatLng, paceColors: colors };
@@ -136,16 +149,21 @@ export default function RouteReplayMap({ points, totalDistance, totalTime, gpsPo
     return () => cancelAnimationFrame(animFrameRef.current);
   }, [playing, animate]);
 
-  const bounds = routePoints.reduce(
-    (acc, [lat, lng]) => [
-      [Math.min(acc[0][0], lat), Math.min(acc[0][1], lng)],
-      [Math.max(acc[1][0], lat), Math.max(acc[1][1], lng)],
-    ],
-    [
-      [90, 180],
-      [-90, -180],
-    ],
-  ) as LatLngBoundsExpression;
+  // Memoized so FitBounds doesn't re-fit (and undo user panning) on every animation frame
+  const bounds = useMemo(
+    () =>
+      routePoints.reduce(
+        (acc, [lat, lng]) => [
+          [Math.min(acc[0][0], lat), Math.min(acc[0][1], lng)],
+          [Math.max(acc[1][0], lat), Math.max(acc[1][1], lng)],
+        ],
+        [
+          [90, 180],
+          [-90, -180],
+        ],
+      ) as LatLngBoundsExpression,
+    [routePoints],
+  );
 
   const isDark = typeof window !== "undefined" && document.documentElement.classList.contains("dark");
 
@@ -159,15 +177,12 @@ export default function RouteReplayMap({ points, totalDistance, totalTime, gpsPo
         >
           <FitBounds bounds={bounds} />
           <TileLayer
-            url={
-              isDark
-                ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-                : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            }
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>'
+            url={tileUrl(isDark)}
+            attribution={TILE_ATTRIBUTION}
+            maxNativeZoom={TILE_MAX_NATIVE_ZOOM}
           />
           {/* Full route - faint */}
-          <Polyline positions={routePoints} color="#6B7280" weight={3} opacity={0.3} />
+          <Polyline positions={routePoints} color="#9CA3AF" weight={3} opacity={0.6} />
           {/* Animated trail — pace-colored segments or solid teal */}
           {trailPoints.length > 1 && (
             paceColors
