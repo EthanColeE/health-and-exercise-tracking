@@ -1,14 +1,21 @@
 name: Strava to Notion
 on:
-  repository_dispatch:
-    types: [strava-activity]
-  schedule: [{ cron: "*/5 * * * *" }]   # daily backup in case a webhook is missed
+  schedule: [{ cron: "*/5 * * * *" }]
   workflow_dispatch:
 jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # Repo uses SHA-256 objects, which actions/checkout can't fetch
+      - name: Checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}"
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c http.extraheader="$auth" fetch -q --depth=1 origin "$GITHUB_REF"
+          git checkout -q --detach FETCH_HEAD
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -r notion-sync/requirements.txt
