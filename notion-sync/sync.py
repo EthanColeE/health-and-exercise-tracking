@@ -1,6 +1,7 @@
 import os, requests
 from datetime import datetime, timedelta, timezone
 
+RENAME_GRACE = timedelta(minutes=30)
 NOTION_DB = "4327af3b4fc0817885c3f4a7f1fcf85f"
 NH = {"Authorization": f"Bearer {os.environ['NOTION_TOKEN']}",
       "Notion-Version": "2022-06-28", "Content-Type": "application/json"}
@@ -48,9 +49,16 @@ def create_page(a):
 
 if __name__ == "__main__":
     token = strava_token()
-    after = int((datetime.now(timezone.utc) - timedelta(days=3)).timestamp())
+    now = datetime.now(timezone.utc)
+    after = int((now - timedelta(days=3)).timestamp())
     for s in strava_get(token, "athlete/activities", after=after, per_page=100):
         if "run" not in s.get("sport_type", s["type"]).lower():
+            continue
+        # Wait ~30 min after the activity ends so it can be renamed first
+        start = datetime.fromisoformat(s["start_date"].replace("Z", "+00:00"))
+        ended = start + timedelta(seconds=s.get("elapsed_time", 0))
+        if now - ended < RENAME_GRACE:
+            print("Waiting to sync", s["id"], "(too recent)")
             continue
         if already_logged(s["id"]):
             continue
